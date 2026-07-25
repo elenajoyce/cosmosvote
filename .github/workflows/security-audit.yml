@@ -1,5 +1,9 @@
 name: Security Audit
 
+# Lightweight dependency vulnerability scan for PRs and pushes.
+# For a full Rust security analysis (cargo-audit SARIF + cargo-deny + Clippy
+# security lints) see .github/workflows/rust-security.yml (closes #609).
+
 on:
   push:
     branches: [main, develop]
@@ -10,16 +14,28 @@ on:
 
 jobs:
   cargo-audit:
-    name: Rust Dependency Audit
+    name: Rust Dependency Audit (cargo-audit)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
       - name: Run cargo audit
         run: cargo audit --deny warnings
+
+  cargo-deny-advisories:
+    name: Rust Dependency Audit (cargo-deny advisories)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --locked
+      - name: cargo deny check advisories
+        run: cargo deny check advisories
 
   npm-audit:
     name: Frontend Dependency Audit
@@ -28,8 +44,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '20'
           cache: 'npm'
