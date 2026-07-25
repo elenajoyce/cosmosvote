@@ -101,6 +101,8 @@ impl GovernanceContract {
             return Err(ContractError::AlreadyInitialized);
         }
 
+        // Bump instance TTL at initialization so config persists from the start.
+        GovernanceStorage::bump_instance_ttl(&env);
         GovernanceStorage::set_admin(&env, &admin);
         GovernanceStorage::set_voting_token(&env, &voting_token);
         if let Some(t) = &treasury {
@@ -150,6 +152,7 @@ impl GovernanceContract {
     ) -> Result<u64, ContractError> {
         proposer.require_auth();
         Self::assert_ready(&env)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         // Validate inputs
         if title.len() == 0 || title.len() > 128 {
@@ -310,6 +313,7 @@ impl GovernanceContract {
     ) -> Result<(), ContractError> {
         proposer.require_auth();
         Self::assert_ready(&env)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         let mut proposal = GovernanceStorage::proposal(&env, proposal_id)
             .ok_or(ContractError::ProposalNotFound)?;
@@ -369,6 +373,7 @@ impl GovernanceContract {
     ) -> Result<(), ContractError> {
         voter.require_auth();
         Self::assert_ready(&env)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         let mut proposal = GovernanceStorage::proposal(&env, proposal_id)
             .ok_or(ContractError::ProposalNotFound)?;
@@ -462,6 +467,7 @@ impl GovernanceContract {
     pub fn retract_vote(env: Env, voter: Address, proposal_id: u64) -> Result<(), ContractError> {
         voter.require_auth();
         Self::assert_ready(&env)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         let mut proposal = GovernanceStorage::proposal(&env, proposal_id)
             .ok_or(ContractError::ProposalNotFound)?;
@@ -503,6 +509,7 @@ impl GovernanceContract {
     ) -> Result<(), ContractError> {
         voter.require_auth();
         Self::assert_ready(&env)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         let mut proposal = GovernanceStorage::proposal(&env, proposal_id)
             .ok_or(ContractError::ProposalNotFound)?;
@@ -564,6 +571,7 @@ impl GovernanceContract {
     /// event. Subsequent calls return `Err(ProposalNotActive)` immediately.
     pub fn finalise(env: Env, proposal_id: u64) -> Result<(), ContractError> {
         Self::assert_ready(&env)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         let mut proposal = GovernanceStorage::proposal(&env, proposal_id)
             .ok_or(ContractError::ProposalNotFound)?;
@@ -619,6 +627,7 @@ impl GovernanceContract {
     pub fn execute(env: Env, admin: Address, proposal_id: u64) -> Result<(), ContractError> {
         admin.require_auth();
         Self::assert_admin(&env, &admin)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         let mut proposal = GovernanceStorage::proposal(&env, proposal_id)
             .ok_or(ContractError::ProposalNotFound)?;
@@ -650,6 +659,7 @@ impl GovernanceContract {
     ) -> Result<(), ContractError> {
         admin.require_auth();
         Self::assert_admin(&env, &admin)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         let mut proposal = GovernanceStorage::proposal(&env, proposal_id)
             .ok_or(ContractError::ProposalNotFound)?;
@@ -706,6 +716,7 @@ impl GovernanceContract {
     ) -> Result<(), ContractError> {
         admin.require_auth();
         Self::assert_admin(&env, &admin)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         if new_quorum <= 0 {
             return Err(ContractError::InvalidQuorum);
@@ -749,6 +760,7 @@ impl GovernanceContract {
     ) -> Result<(), ContractError> {
         admin.require_auth();
         Self::assert_admin(&env, &admin)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         // Guard: reject the all-zeros Stellar account (zero-address equivalent).
         // GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF is the strkey
@@ -777,6 +789,7 @@ impl GovernanceContract {
     ) -> Result<(), ContractError> {
         admin.require_auth();
         Self::assert_admin(&env, &admin)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         let active_count = GovernanceStorage::active_proposal_count(&env);
         if active_count > 0 {
@@ -792,6 +805,7 @@ impl GovernanceContract {
     /// Accept admin privileges. Called by the pending admin to complete the transfer.
     pub fn accept_admin(env: Env, pending_admin: Address) -> Result<(), ContractError> {
         pending_admin.require_auth();
+        GovernanceStorage::bump_instance_ttl(&env);
 
         let current_pending = GovernanceStorage::pending_admin(&env)
             .ok_or(ContractError::NoPendingAdmin)?;
@@ -812,6 +826,7 @@ impl GovernanceContract {
     pub fn cancel_admin_transfer(env: Env, admin: Address) -> Result<(), ContractError> {
         admin.require_auth();
         Self::assert_admin(&env, &admin)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         let pending = GovernanceStorage::pending_admin(&env)
             .ok_or(ContractError::NoPendingAdmin)?;
@@ -825,6 +840,7 @@ impl GovernanceContract {
     pub fn pause(env: Env, admin: Address) -> Result<(), ContractError> {
         admin.require_auth();
         Self::assert_admin(&env, &admin)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         if GovernanceStorage::paused(&env) {
             return Err(ContractError::ContractPaused);
@@ -838,6 +854,7 @@ impl GovernanceContract {
     pub fn unpause(env: Env, admin: Address) -> Result<(), ContractError> {
         admin.require_auth();
         Self::assert_admin(&env, &admin)?;
+        GovernanceStorage::bump_instance_ttl(&env);
 
         if !GovernanceStorage::paused(&env) {
             return Err(ContractError::NotPaused);
@@ -855,6 +872,7 @@ impl GovernanceContract {
     ) -> Result<(), ContractError> {
         admin.require_auth();
         Self::assert_admin(&env, &admin)?;
+        GovernanceStorage::bump_instance_ttl(&env);
         if new_value < 0 {
             return Err(ContractError::InsufficientBalance);
         }
@@ -872,6 +890,7 @@ impl GovernanceContract {
     ) -> Result<(), ContractError> {
         admin.require_auth();
         Self::assert_admin(&env, &admin)?;
+        GovernanceStorage::bump_instance_ttl(&env);
         let old_value = GovernanceStorage::proposal_cooldown(&env);
         GovernanceStorage::set_proposal_cooldown(&env, new_value);
         GovernanceEvents::cooldown_updated(&env, &admin, old_value, new_value);
@@ -886,6 +905,7 @@ impl GovernanceContract {
     ) -> Result<(), ContractError> {
         admin.require_auth();
         Self::assert_admin(&env, &admin)?;
+        GovernanceStorage::bump_instance_ttl(&env);
         let old_value = GovernanceStorage::restrict_admin_vote(&env);
         GovernanceStorage::set_restrict_admin_vote(&env, new_value);
         GovernanceEvents::restrict_admin_vote_updated(&env, &admin, old_value, new_value);

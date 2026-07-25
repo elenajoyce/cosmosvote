@@ -5,10 +5,18 @@
 //!
 //! ## Storage TTL assumptions
 //!
-//! Soroban persistent storage entries expire after their TTL (time-to-live) elapses
-//! without a bump. We extend the TTL on every write to keep proposal and vote data
+//! Soroban storage entries expire after their TTL (time-to-live) elapses without
+//! a bump. We extend the TTL on every state-changing call to keep config and data
 //! alive for the full expected proposal lifecycle plus a safety buffer:
 //!
+//! ### Instance storage (governance config)
+//! * `INSTANCE_TTL_LEDGERS` — ~30 days at 5 s/ledger = 518 400 ledgers.
+//!   Bumped on every state-changing call via `bump_instance_ttl()`.
+//!   If instance storage expires, all governance config (admin, voting token,
+//!   paused state) becomes inaccessible and every contract call would fail with
+//!   a deserialization error. Regular bumping prevents this.
+//!
+//! ### Persistent storage (proposals, votes, cooldowns)
 //! * `PROPOSAL_TTL_LEDGERS` — ~30 days at 5 s/ledger = 518 400 ledgers.
 //!   Covers the maximum voting duration (2 592 000 s) plus buffer.
 //! * `VOTE_TTL_LEDGERS` — same window; vote records must outlive their proposal.
@@ -21,6 +29,15 @@ use crate::types::{ContractState, Proposal, ProposalState, VoteRecord};
 // ---------------------------------------------------------------------------
 // TTL constants (in ledgers, assuming ~5 s/ledger)
 // ---------------------------------------------------------------------------
+
+/// ~30 days. Keeps governance config (admin, voting token, paused state)
+/// alive across the full proposal lifecycle. Bumped on every state-changing
+/// call via `GovernanceStorage::bump_instance_ttl()`.
+///
+/// Formula: 30 days × 24 h × 3600 s / 5 s per ledger = 518 400 ledgers.
+pub const INSTANCE_TTL_LEDGERS: u32 = 518_400;
+/// Bump threshold for instance storage: ~1 day before expiry we extend again.
+pub const INSTANCE_TTL_THRESHOLD: u32 = 17_280; // ~1 day @ 5 s/ledger
 
 /// ~30 days. Covers max voting duration (2 592 000 s) with buffer.
 const PROPOSAL_TTL_LEDGERS: u32 = 518_400;
@@ -73,6 +90,18 @@ impl GovernanceStorage {
     // Amount of ledgers to extend persistent entries by (30 days)
     pub const PERSISTENT_BUMP_AMOUNT: u32 = 518_400; // ~30 days @ 5s/ledger
     pub const PERSISTENT_THRESHOLD: u32 = 17_280;   // ~1 day @ 5s/ledger
+
+    /// Extend the instance storage TTL so governance config never expires.
+    ///
+    /// Must be called at the start of every state-changing operation.
+    /// Instance storage holds all critical governance config (admin, voting
+    /// token, paused flag, proposal counter, etc.). If it expires, every
+    /// subsequent call would fail with a deserialization error.
+    pub fn bump_instance_ttl(env: &Env) {
+        env.storage()
+            .instance()
+            .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL_LEDGERS);
+    }
 
     fn bump_persistent_ttl(env: &Env, key: &PersistentKey) {
         // best-effort: extend the TTL for the provided persistent key
