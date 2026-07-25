@@ -39,3 +39,15 @@ updates:
     labels:
       - dependencies
       - ci
+
+  # Track Docker base image digest updates.
+  # Dependabot will open a PR whenever rust:1.75-slim-bookworm or
+  # debian:bookworm-slim publishes a new digest, keeping pinned digests fresh.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - docker

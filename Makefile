@@ -79,6 +79,26 @@ mutants:
 ## Run all checks (CI equivalent)
 ci: fmt-check lint test build
 
+## Print current SHA-256 digests for all Dockerfile base images.
+## Run this periodically (or when updating base image tags) and commit the
+## updated digest values into Dockerfile.
+## Usage: make docker-pin-digests
+docker-pin-digests:
+	@echo "=== Fetching current digests for Dockerfile base images ==="
+	@echo ""
+	@echo "-- rust:1.75-slim-bookworm --"
+	@docker pull rust:1.75-slim-bookworm 2>&1 | tail -1
+	@docker inspect --format='{{index .RepoDigests 0}}' rust:1.75-slim-bookworm 2>/dev/null \
+	    || docker image inspect rust:1.75-slim-bookworm --format '{{index .RepoDigests 0}}'
+	@echo ""
+	@echo "-- debian:bookworm-slim --"
+	@docker pull debian:bookworm-slim 2>&1 | tail -1
+	@docker inspect --format='{{index .RepoDigests 0}}' debian:bookworm-slim 2>/dev/null \
+	    || docker image inspect debian:bookworm-slim --format '{{index .RepoDigests 0}}'
+	@echo ""
+	@echo "Update Dockerfile FROM lines with the digests above, then update the"
+	@echo "'Last verified' comment date and commit the change."
+
 ## Run mutation testing (requires cargo-mutants)
 mutants:
 	cargo mutants --package cosmosvote-governance --features testutils --output mutants-out -- --features testutils

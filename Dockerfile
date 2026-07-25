@@ -1,6 +1,20 @@
 # syntax=docker/dockerfile:1
 
+# ── Base image digests ────────────────────────────────────────────────────────
+# Both images are pinned by SHA-256 digest for fully reproducible builds.
+# Mutable tags (e.g. rust:1.75-slim-bookworm) are kept alongside the digest
+# for readability, but Docker resolves the digest — not the tag.
+#
+# To refresh the digests, run:
+#   make docker-pin-digests
+# or manually:
+#   docker pull rust:1.75-slim-bookworm && docker inspect --format='{{index .RepoDigests 0}}' rust:1.75-slim-bookworm
+#   docker pull debian:bookworm-slim    && docker inspect --format='{{index .RepoDigests 0}}' debian:bookworm-slim
+#
+# Last verified: 2026-07-25
+
 # ── Builder stage ────────────────────────────────────────────────────────────
+# rust:1.75-slim-bookworm — last verified 2026-07-25
 FROM rust:1.75-slim-bookworm@sha256:70c2a016184099262fd7cee46f3d35fec3568c45c62f87e37f7f665f766b1f74 AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -26,6 +40,7 @@ COPY . .
 RUN cargo build --release --target wasm32-unknown-unknown
 
 # ── Runtime stage ────────────────────────────────────────────────────────────
+# debian:bookworm-slim — last verified 2026-07-25
 FROM debian:bookworm-slim@sha256:0104b334637a5f19aa9c983a91b54c89887c0984081f2068983107a6f6c21eeb AS runtime
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
