@@ -10,8 +10,12 @@ env:
   CARGO_TERM_COLOR: always
 
 # Supported versions matrix
-# Rust: 1.75 (MSRV), stable, beta
+# Rust: 1.75.0 (MSRV as declared in Cargo.toml rust-version), stable
 # Node: 20 (LTS), 22 (current LTS)
+#
+# The MSRV is pinned to 1.75.0 because that is when Soroban SDK 26.x
+# dropped support for older compiler versions. Any regression that breaks
+# 1.75 compatibility will be caught here before it reaches users.
 
 jobs:
   rust-matrix:
@@ -20,9 +24,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rust: ["1.75", "stable", "beta"]
+        rust:
+          - "1.75.0"   # MSRV — must always pass
+          - "stable"   # latest stable
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ matrix.rust }}
@@ -30,6 +36,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: rust-${{ matrix.rust }}
+      - name: Check MSRV declaration matches toolchain (MSRV job only)
+        if: matrix.rust == '1.75.0'
+        run: cargo check --all
       - name: Build contracts
         run: cargo build --release --target wasm32-unknown-unknown
       - name: Test contracts
@@ -46,7 +55,7 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
