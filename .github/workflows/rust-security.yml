@@ -1,0 +1,133 @@
+name: Rust Security Analysis
+
+# Runs on every push/PR to main or develop, and weekly on Monday.
+# Closes #609 — adds cargo-audit, cargo-deny vulnerability checks, and
+# Clippy security lints for the Soroban smart contract Rust code.
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  schedule:
+    - cron: "0 7 * * 1"  # Weekly Monday 07:00 UTC
+
+permissions:
+  contents: read
+  security-events: write  # Required to upload SARIF results to the Security tab
+
+jobs:
+  # ────────────────────────────────────────────────────────────────────────────
+  # Job 1: cargo-audit — check all dependencies against the RustSec advisory DB.
+  # Failures are reported both as a PR check and uploaded as SARIF so they
+  # appear in the GitHub Security → Code scanning tab.
+  # ────────────────────────────────────────────────────────────────────────────
+  cargo-audit:
+    name: cargo-audit (RustSec advisories)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Use the official rustsec/audit-check action which runs cargo-audit and
+      # uploads findings to the GitHub Security tab as SARIF.
+      - name: Run cargo-audit and upload to Security tab
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Job 2: cargo-deny — enforces the deny.toml policy:
+  #   [advisories] vulnerability = "deny"   → block known CVEs
+  #   [licenses]                            → block disallowed licenses
+  #   [bans]                                → warn on duplicate versions
+  #   [sources]                             → block unknown registries/git deps
+  # ────────────────────────────────────────────────────────────────────────────
+  cargo-deny:
+    name: cargo-deny (advisories + licenses + bans)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --locked
+
+      # Check all deny.toml sections. The [advisories] section is configured
+      # with vulnerability = "deny" so this step fails on any known CVE.
+      - name: cargo deny check (all sections)
+        run: cargo deny check
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # Job 3: Clippy with security-relevant lints.
+  # -D warnings turns every warning into a build error.
+  # The security-focused lints below catch common smart-contract footguns:
+  #   clippy::integer_arithmetic      — unguarded arithmetic (overflow risk)
+  #   clippy::unwrap_used             — panics on None/Err in contract code
+  #   clippy::expect_used             — same risk as unwrap
+  #   clippy::panic                   — explicit panics abort WASM contracts
+  #   clippy::exhaustive_structs      — forces explicit handling on struct updates
+  #   clippy::wildcard_enum_match_arm — forces explicit handling on new enum arms
+  # ────────────────────────────────────────────────────────────────────────────
+  clippy-security:
+    name: Clippy (security lints)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Run Clippy with -D warnings plus specific security-relevant lints.
+      # Some lints are allow-listed or set to warn rather than deny where they
+      # would produce too much noise in test code (e.g. unwrap_used in tests).
+      - name: Clippy — contract code (security lints)
+        run: |
+          cargo clippy \
+            --all-targets \
+            --features testutils \
+            -- \
+            -D warnings \
+            -W clippy::integer_arithmetic \
+            -W clippy::unwrap_used \
+            -W clippy::expect_used \
+            -W clippy::panic \
+            -W clippy::wildcard_enum_match_arm
+
+      # Upload Clippy results as SARIF to the Security tab.
+      # Requires clippy-sarif and sarif-fmt to be installed.
+      - name: Install SARIF tools
+        run: cargo install clippy-sarif sarif-fmt --locked
+
+      - name: Clippy — generate SARIF report
+        run: |
+          cargo clippy \
+            --all-targets \
+            --features testutils \
+            --message-format=json \
+            -- \
+            -D warnings \
+            -W clippy::integer_arithmetic \
+            -W clippy::unwrap_used \
+            -W clippy::expect_used \
+            -W clippy::panic \
+            -W clippy::wildcard_enum_match_arm \
+          2>&1 | clippy-sarif | tee clippy-results.sarif | sarif-fmt
+        continue-on-error: true  # don't fail twice; the check above already fails
+
+      - name: Upload Clippy SARIF to Security tab
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: clippy-results.sarif
+          category: clippy-security

@@ -38,10 +38,14 @@ default = "deny"
 multiple-versions = "warn"
 
 [advisories]
-# Deny crates with known security advisories.
+# Deny crates with known security advisories (CVEs tracked in the RustSec DB).
+# This section is checked in CI by both cargo-audit (security-audit.yml) and
+# cargo-deny (rust-security.yml) to block any dependency with a known CVE.
 vulnerability = "deny"
 unmaintained = "warn"
 yanked = "deny"
+# Optionally ignore specific advisories that have been triaged and accepted:
+# ignore = ["RUSTSEC-2023-XXXX"]
 
 [sources]
 # Only allow crates from crates.io.
