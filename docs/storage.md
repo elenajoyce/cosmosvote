@@ -65,7 +65,22 @@ CosmosVote uses Soroban's three storage tiers strategically to minimize costs.
 
 Instance storage is loaded once per contract invocation at a fixed cost, making it ideal for frequently-read config. Persistent storage survives ledger expiry independently, ensuring proposal and vote data is never lost. Temporary storage is used for allowances because they are short-lived by design and do not need to survive ledger expiry.
 
-## Storage TTL Extension (Persistent Keys)
+## Storage TTL Extension
+
+### Instance Storage (Governance Config)
+
+Soroban instance storage holds critical governance configuration — admin address, voting token, paused state, proposal counter, etc. If the instance storage TTL reaches zero without a bump, **every contract call would fail with a deserialization error** because none of these values could be read.
+
+To prevent this, `GovernanceStorage::bump_instance_ttl()` is called at the start of **every state-changing operation** (initialize, create_proposal, cast_vote, finalise, execute, cancel, all admin operations). Read-only calls (get_proposal, has_voted) intentionally skip the bump to keep costs low.
+
+| Constant | Ledgers | Wall-clock (5 s/ledger) |
+|----------|---------|------------------------|
+| `INSTANCE_TTL_LEDGERS` | 518 400 | ~30 days |
+| `INSTANCE_TTL_THRESHOLD` | 17 280 | ~1 day (bump trigger) |
+
+The threshold ensures `extend_ttl` only pays fees when the remaining TTL falls below 1 day.
+
+### Persistent Storage (Proposals, Votes, Cooldowns)
 
 Soroban persistent storage entries carry a TTL that decrements each ledger. If a TTL reaches zero without being bumped, the entry is archived and effectively lost. CosmosVote extends the TTL on **every write** to persistent storage so that entries remain live for the full expected lifecycle.
 
