@@ -5,6 +5,10 @@ members = [
     "contracts/token",
     "contracts/treasury",
 ]
+# Minimum Supported Rust Version (MSRV).
+# CI matrix tests against 1.75.0 (MSRV) and stable. If you update this,
+# also update .github/workflows/matrix.yml and the README version table.
+rust-version = "1.75"
 
 [profile.release]
 opt-level = "z"
